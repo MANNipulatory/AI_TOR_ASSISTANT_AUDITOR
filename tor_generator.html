@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AudiToR — AI ผู้ช่วยร่างและตรวจสอบ ToR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<style>
+  .md-result h2 { font-size:1.05rem; color:var(--accent2); margin:18px 0 10px; }
+  .md-result h1 { font-size:1.15rem; color:var(--accent2); margin:18px 0 10px; }
+  .md-result p { margin:8px 0; line-height:1.7; }
+  .md-result ul, .md-result ol { margin:8px 0 8px 22px; line-height:1.8; }
+  .md-result strong { color:var(--text); }
+  .md-result table { width:100%; border-collapse:collapse; margin:12px 0; font-size:0.88rem; }
+  .md-result th { padding:10px; text-align:left; border:1px solid var(--border); background:var(--surface2); color:var(--text); }
+  .md-result td { padding:10px; border:1px solid var(--border); vertical-align:top; }
+  .md-result tr:nth-child(even) td { background:rgba(255,255,255,0.02); }
+  :root {
+    --bg: #111318; --surface: #1a1d24; --surface2: #22262f;
+    --border: #2e3340; --accent: #e53935; --accent2: #ff6659;
+    --text: #f0f2f5; --muted: #8b90a0;
+    --ai: #7b1fa2; --ai2: #ab47bc;
+    --green: #2e7d32; --yellow: #f9a825; --blue: #1565c0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Sarabun','Segoe UI',sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* HEADER */
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 28px; border-bottom:1px solid var(--border); background:var(--surface); }
+  header h1 { font-size:1.5rem; font-weight:700; }
+  header h1 span { color:var(--accent); }
+  header p { font-size:0.75rem; color:var(--muted); margin-top:2px; }
+  .header-right { display:flex; align-items:center; gap:10px; }
+  .badge { font-size:0.7rem; background:#1b2a1b; color:#81c784; border:1px solid #2e7d32; border-radius:20px; padding:3px 10px; }
+
+  /* OLLAMA STATUS */
+  #ollama-status { display:flex; align-items:center; gap:7px; font-size:0.78rem; padding:5px 12px; border-radius:20px; border:1px solid var(--border); background:var(--surface2); cursor:pointer; }
+  #ollama-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex-shrink:0; }
+  #ollama-dot.ok { background:#81c784; box-shadow:0 0 6px #81c784; }
+  #ollama-dot.err { background:#e57373; box-shadow:0 0 6px #e57373; }
+
+  /* TABS */
+  .tabs { display:flex; border-bottom:1px solid var(--border); padding:0 28px; background:var(--surface); }
+  .tab { padding:12px 18px; font-size:0.85rem; cursor:pointer; color:var(--muted); border-bottom:2px solid transparent; transition:all 0.2s; }
+  .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+  .tab:hover:not(.active) { color:var(--text); }
+
+  .main { max-width:900px; margin:32px auto; padding:0 20px; }
+  .page { display:none; } .page.active { display:block; }
+
+  /* CARD */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:28px; margin-bottom:20px; }
+  .card-title { font-size:1.35rem; font-weight:700; margin-bottom:6px; }
+  .card-sub { color:var(--muted); font-size:0.85rem; margin-bottom:24px; }
+
+  /* FORM */
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .form-group { display:flex; flex-direction:column; gap:6px; }
+  .form-group.full { grid-column:1/-1; }
+  label { font-size:0.82rem; color:var(--muted); }
+  input[type="text"],input[type="number"],select,textarea {
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    color:var(--text); padding:10px 14px; font-size:0.95rem; font-family:inherit;
+    outline:none; transition:border-color 0.2s; width:100%;
+  }
+  input:focus,select:focus,textarea:focus { border-color:var(--accent); }
+  textarea { resize:vertical; }
+  select option { background:var(--surface2); }
+
+  /* AI DESCRIBE BOX */
+  .ai-describe-box {
+    background: linear-gradient(135deg,#1a0d2e,#1e1333);
+    border:1px solid #4a1070;
+    border-radius:10px;
+    padding:18px;
+    margin-bottom:22px;
+  }
+  .ai-describe-label {
+    display:flex; align-items:center; gap:8px;
+    font-size:0.9rem; font-weight:600; color:#ce93d8; margin-bottom:10px;
+  }
+  .ai-describe-label span.icon { font-size:1.1rem; }
+
+  .budget-row { display:flex; }
+  .budget-row input { border-radius:8px 0 0 8px; flex:1; }
+  .budget-btn { background:var(--surface2); border:1px solid var(--border); border-left:none; color:var(--text); padding:10px 14px; cursor:pointer; font-size:1rem; transition:background 0.2s; }
+  .budget-btn:last-child { border-radius:0 8px 8px 0; }
+  .budget-btn:hover { background:var(--border); }
+
+  .radio-group { display:flex; flex-direction:column; gap:8px; }
+  .radio-option { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.9rem; }
+  .radio-option input[type="radio"] { accent-color:var(--accent); }
+
+  /* BUTTONS */
+  .btn-primary { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:12px 24px; font-size:0.95rem; font-family:inherit; font-weight:600; cursor:pointer; transition:background 0.2s,transform 0.1s; margin-top:22px; }
+  .btn-primary:hover { background:var(--accent2); }
+  .btn-primary:disabled { background:#555; cursor:not-allowed; }
+  .btn { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 18px; font-size:0.85rem; font-family:inherit; font-weight:600; cursor:pointer; transition:background 0.2s; }
+  .btn:hover { background:var(--border); }
+  .btn-outline { background:transparent; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 16px; font-size:0.85rem; font-family:inherit; cursor:pointer; transition:background 0.2s; }
+  .btn-outline:hover { background:var(--surface2); }
+
+  .btn-ai {
+    background:linear-gradient(135deg,#6a0dad,#9c27b0);
+    color:#fff; border:none; border-radius:6px;
+    padding:5px 12px; font-size:0.78rem; font-family:inherit;
+    cursor:pointer; transition:opacity 0.2s; white-space:nowrap;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .btn-ai:hover { opacity:0.85; }
+  .btn-ai:disabled { background:#444; cursor:not-allowed; opacity:0.6; }
+  .btn-ai.streaming { background:linear-gradient(135deg,#4a0070,#7b1fa2); animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  /* RESULT */
+  #result { display:none; }
+  .result-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:10px; }
+  .result-title { font-size:1.1rem; font-weight:600; }
+  .result-meta { font-size:0.8rem; color:var(--muted); margin-top:2px; }
+
+  .summary-row { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
+  .summary-chip { padding:6px 14px; border-radius:20px; font-size:0.8rem; font-weight:600; }
+  .chip-green { background:#1b3320; color:#81c784; border:1px solid #2e7d32; }
+  .chip-blue  { background:#1e2a3a; color:#64b5f6; border:1px solid #1565c0; }
+  .chip-gray  { background:var(--surface2); color:var(--muted); border:1px solid var(--border); }
+  .chip-ai    { background:#1a0d2e; color:#ce93d8; border:1px solid #6a1b9a; }
+
+  /* TOR SECTIONS */
+  .tor-section { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:12px; overflow:hidden; }
+  .tor-section-header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; cursor:pointer; transition:background 0.15s; user-select:none; }
+  .tor-section-header:hover { background:var(--surface2); }
+  .tor-section-title { display:flex; align-items:center; gap:10px; font-weight:600; font-size:0.95rem; }
+  .section-num { background:var(--accent); color:#fff; border-radius:6px; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; flex-shrink:0; }
+  .section-right { display:flex; align-items:center; gap:8px; }
+  .section-status { font-size:0.72rem; padding:3px 9px; border-radius:12px; }
+  .status-done { background:#1b3320; color:#81c784; }
+  .status-fill { background:#2a2000; color:#ffcc02; }
+  .status-ai   { background:#1a0d2e; color:#ce93d8; }
+  .chevron { transition:transform 0.25s; font-size:1rem; color:var(--muted); }
+  .tor-section-header.open .chevron { transform:rotate(180deg); }
+
+  .tor-section-body { padding:0 18px; max-height:0; overflow:hidden; transition:max-height 0.3s ease,padding 0.2s; }
+  .tor-section-body.open { max-height:800px; padding:6px 18px 18px; }
+
+  .section-textarea-wrap { position:relative; margin-top:8px; }
+  .section-textarea-wrap textarea { min-height:110px; background:var(--surface2); padding-right:100px; }
+  .btn-ai-inline { position:absolute; top:8px; right:8px; }
+
+  .ai-thinking { font-size:0.75rem; color:#ce93d8; margin-top:5px; min-height:18px; font-style:italic; }
+
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:20px; }
+
+  /* LOADING */
+  .loading { display:flex; flex-direction:column; align-items:center; gap:14px; padding:48px; color:var(--muted); }
+  .spinner { width:36px; height:36px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin 0.8s linear infinite; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* SETUP PANEL */
+  .setup-panel { background:#1a0d0d; border:1px solid #7f1515; border-radius:10px; padding:18px; margin-bottom:20px; display:none; }
+  .setup-panel.show { display:block; }
+  .setup-title { color:#ef9a9a; font-weight:600; margin-bottom:10px; font-size:0.9rem; }
+  .setup-steps { color:#ffcdd2; font-size:0.82rem; line-height:2; }
+  code { background:#2a0f0f; padding:2px 7px; border-radius:4px; font-family:monospace; font-size:0.85rem; color:#f48fb1; }
+
+  .footer-note { background:#1e2a1e; border:1px solid #2e5020; border-radius:8px; padding:12px 16px; font-size:0.8rem; color:#a5d6a7; margin-top:20px; line-height:1.6; }
+
+  /* INFO TABLE */
+  .info-table { width:100%; border-collapse:collapse; font-size:0.9rem; }
+  .info-table th { padding:10px; text-align:left; border-bottom:1px solid var(--border); background:var(--surface2); }
+  .info-table td { padding:10px; border-bottom:1px solid var(--border); }
+
+  @media(max-width:600px){ .form-grid{grid-template-columns:1fr} .main{padding:0 12px} }
+
+  /* MODE TOGGLE */
+  .mode-toggle { display:flex; gap:0; border-radius:10px; overflow:hidden; border:1px solid var(--border); margin-bottom:20px; }
+  .mode-btn { flex:1; padding:11px 16px; font-size:0.88rem; font-family:inherit; font-weight:600;
+    background:var(--surface2); color:var(--muted); border:none; cursor:pointer;
+    transition:background 0.2s,color 0.2s; display:flex; align-items:center; justify-content:center; gap:7px; }
+  .mode-btn.active { background:var(--accent); color:#fff; }
+  .mode-btn:not(.active):hover { background:var(--border); color:var(--text); }
+  .mode-separator { width:1px; background:var(--border); }
+
+  /* QUICK MODE budget mini-field */
+  .quick-extra { display:flex; gap:12px; margin-top:14px; flex-wrap:wrap; }
+  .quick-extra .form-group { flex:1; min-width:160px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Audi<span>ToR</span></h1>
+    <p>แอปพลิเคชันทำงานแบบ Local 100% ปลอดภัยต่อข้อมูลความลับจัดซื้อจัดจ้างภาครัฐ</p>
+  </div>
+  <div class="header-right">
+    <input id="backend-input" style="display:none;" />
+    <div id="ollama-status" onclick="checkOllama()" title="คลิกเพื่อตรวจสอบ">
+      <span id="ollama-dot"></span>
+      <span id="ollama-text">กำลังตรวจสอบ...</span>
+    </div>
+    <span class="badge">🔒 Local Only</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('gen')">📝 เจนโครงร่าง 10 หัวข้อ (ว.159)</div>
+  <div class="tab" onclick="switchTab('analyze')">🔍 วิเคราะห์ TOR/สเปคกลาง</div>
+  <div class="tab" onclick="switchTab('audit')">🧐 ตรวจสอบ ToR จาก PDF</div>
+  <div class="tab" onclick="switchTab('info')">📋 ข้อมูล ว.159</div>
+</div>
+
+<div class="main">
+
+<!-- ══ PAGE: GENERATOR ══ -->
+<div id="page-gen" class="page active">
+
+  <!-- SETUP WARNING -->
+  <div id="setup-warn" class="setup-panel">
+    <div class="setup-title">⚠️ ยังไม่ได้เชื่อมต่อ Backend — ฟีเจอร์ AI ช่วยเขียนยังใช้ไม่ได้</div>
+    <div class="setup-steps">
+      ยังสามารถใช้งานส่วน Generate โครงร่างได้ตามปกติ หากต้องการใช้ AI ช่วยเขียนแต่ละข้อ กรุณาตรวจสอบการเชื่อมต่อ Backend ก่อนใช้งาน
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📄 เครื่องมือสร้างโครงร่าง TOR ตามหนังสือ ว.159</div>
+    <div class="card-sub" id="card-sub-text">เลือกโหมดที่ต้องการด้านล่าง</div>
+
+    <!-- MODE TOGGLE -->
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="mode-btn-quick" onclick="setMode('quick')">
+        ⚡ โหมดด่วน — บอก AI เลย
+      </button>
+      <div class="mode-separator"></div>
+      <button class="mode-btn" id="mode-btn-detail" onclick="setMode('detail')">
+        📋 โหมดละเอียด — กรอกฟอร์ม
+      </button>
+    </div>
+
+    <!-- AI DESCRIBE BOX (ทั้งสองโหมดใช้) -->
+    <div class="ai-describe-box">
+      <div class="ai-describe-label">
+        <span class="icon">✨</span>
+        <span id="ai-desc-label-text">อธิบายโครงการแล้วให้ AI สร้าง TOR ทั้ง 10 ข้อให้เลย</span>
+      </div>
+      <textarea id="ai-project-desc" rows="4" placeholder="เช่น: ต้องการจัดซื้อคอมพิวเตอร์สำหรับทำงานเอกสารทั่วไป เช่น พิมพ์รายงาน ใช้โปรแกรม Office จำนวน 10 เครื่อง สำหรับพนักงานฝ่ายธุรการ ต้องการความน่าเชื่อถือสูง ใช้งานได้นาน 5 ปี งบประมาณ 500,000 บาท"></textarea>
+      <!-- Quick mode extra fields -->
+      <div class="quick-extra" id="quick-extra-fields">
+        <div class="form-group">
+          <label>ชื่อโครงการ (ย่อ) *</label>
+          <input type="text" id="quick-name" placeholder="เช่น จัดซื้อคอมพิวเตอร์ 10 เครื่อง" />
+        </div>
+        <div class="form-group">
+          <label>วงเงินงบประมาณ (บาท)</label>
+          <input type="number" id="quick-budget" placeholder="500000" min="0" step="1000"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- DETAIL MODE FIELDS -->
+    <div id="detail-fields">
+    <div class="form-grid">
+      <div class="form-group full">
+        <label>ชื่อโครงการ / งานจัดซื้อจัดจ้าง *</label>
+        <input type="text" id="project-name" placeholder="เช่น จัดซื้อคอมพิวเตอร์ หรือ จ้างสำรวจพื้นที่" />
+      </div>
+      <div class="form-group">
+        <label>ประเภทงาน *</label>
+        <select id="project-type">
+          <option value="ซื้อ">ซื้อ/จ้างทั่วไป</option>
+          <option value="จ้างที่ปรึกษา">จ้างที่ปรึกษา</option>
+          <option value="จ้างออกแบบ">จ้างออกแบบหรือควบคุมงานก่อสร้าง</option>
+          <option value="จ้างก่อสร้าง">จ้างก่อสร้าง</option>
+          <option value="จ้างสำรวจ">จ้างสำรวจ/ศึกษา/วิจัย</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>หน่วยงาน / ส่วนราชการ</label>
+        <input type="text" id="agency" placeholder="เช่น กรมชลประทาน" />
+      </div>
+      <div class="form-group">
+        <label>วงเงินงบประมาณ (บาท) *</label>
+        <div class="budget-row">
+          <input type="number" id="budget" placeholder="600000" min="0" step="1000"/>
+          <button class="budget-btn" onclick="adjustBudget(-1000)">−</button>
+          <button class="budget-btn" onclick="adjustBudget(1000)">+</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>ระยะเวลาดำเนินการ (วัน)</label>
+        <input type="number" id="duration" placeholder="90" min="1"/>
+      </div>
+      <div class="form-group">
+        <label>หลักเกณฑ์คัดเลือกข้อเสนอ</label>
+        <div class="radio-group">
+          <label class="radio-option"><input type="radio" name="criteria" value="ราคา" checked> เกณฑ์ราคา</label>
+          <label class="radio-option"><input type="radio" name="criteria" value="ราคาประกอบเกณฑ์อื่น"> เกณฑ์ราคาประกอบเกณฑ์อื่น</label>
+        </div>
+      </div>
+    </div>
+
+    </div><!-- end detail-fields -->
+
+    <button class="btn-primary" id="btn-generate" onclick="generateTOR()">⚡ สร้างโครงร่าง TOR</button>
+  </div>
+
+  <div id="loading" style="display:none;">
+    <div class="loading"><div class="spinner"></div><div>กำลังสร้างโครงร่าง TOR...</div></div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result">
+    <div class="result-header">
+      <div>
+        <div class="result-title" id="result-title">ผลลัพธ์</div>
+        <div class="result-meta" id="result-meta"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-ai" id="btn-ai-all" onclick="generateAllWithAI()" disabled>✨ AI เขียนทุกข้อ</button>
+        <button class="btn-outline" onclick="copyAll()">📋 คัดลอก</button>
+        <button class="btn-outline" onclick="downloadTXT()">⬇️ .txt</button>
+        <button class="btn-outline" id="btn-export-docx" onclick="exportWord()" style="color:#64b5f6;border-color:#1565c0;">📄 Word</button>
+      </div>
+    </div>
+
+    <div class="summary-row">
+      <span class="summary-chip chip-green">✅ 10/10 หัวข้อครบตาม ว.159</span>
+      <span class="summary-chip chip-blue" id="budget-chip">💰 —</span>
+      <span class="summary-chip chip-gray" id="type-chip">📁 —</span>
+      <span class="summary-chip chip-ai" id="ai-chip" style="display:none">✨ Typhoon2 พร้อม</span>
+    </div>
+
+    <div id="sections-container"></div>
+
+    <div class="footer-note">
+      ⚠️ <strong>หมายเหตุ:</strong> โครงร่างนี้เป็นแนวทางเบื้องต้นเท่านั้น เจ้าหน้าที่ผู้รับผิดชอบต้องพิจารณา ตรวจสอบ และแก้ไขให้ถูกต้องครบถ้วนตามบริบทโครงการจริงก่อนนำไปใช้งาน
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAGE: ANALYZE SPEC ══ -->
+<div id="page-analyze" class="page">
+  <div class="card">
+    <div class="card-title">🔍 ระบบ AI วิเคราะห์ TOR และสร้างสเปคกลาง</div>
+    <div class="card-sub">อัปโหลดเอกสารสเปค/ใบเสนอราคาจากหลายบริษัท ระบบจะเซนเซอร์ข้อมูลติดต่อก่อนส่งให้ AI แล้วสรุปเป็นร่างสเปคกลางที่ไม่ล็อกยี่ห้อ</div>
+
+    <div style="margin-top:14px;">
+      <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">ระบุลักษณะงานหรือวัตถุประสงค์ที่ต้องการนำไปใช้:</label>
+      <textarea id="analyze-job-desc" rows="4" placeholder="เช่น ต้องการระบบคอมพิวเตอร์สำหรับการเรียนการสอนห้องปฏิบัติการคอมพิวเตอร์ จำนวน 40 เครื่อง..."></textarea>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;">
+
+    <div>
+      <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">📂 อัปโหลดเอกสารสเปค/ใบเสนอราคาจากบริษัทต่างๆ (เพิ่มไฟล์ทีละไฟล์ได้ แม้อยู่คนละโฟลเดอร์ — อย่างน้อย 2 บริษัท, PDF เท่านั้น)</label>
+      <input type="file" id="analyze-file-picker" accept="application/pdf" style="display:none;">
+      <button type="button" class="btn" onclick="document.getElementById('analyze-file-picker').click()">➕ เพิ่มไฟล์ PDF</button>
+      <div id="analyze-file-list" style="font-size:0.82rem;color:var(--muted);margin-top:10px;"></div>
+    </div>
+
+    <div style="margin-top:18px;">
+      <button class="btn btn-primary" onclick="analyzeSpec()" id="analyze-btn">🚀 เริ่มวิเคราะห์และสรุปสเปคกลาง</button>
+    </div>
+
+    <div id="analyze-status" style="margin-top:14px;font-size:0.88rem;"></div>
+    <div id="analyze-result" class="md-result" style="margin-top:14px;font-size:0.92rem;"></div>
+  </div>
+</div>
+
+<!-- ══ PAGE: AUDIT TOR ══ -->
+<div id="page-audit" class="page">
+  <div class="card">
+    <div class="card-title">🧐 ระบบตรวจสอบ ToR จาก PDF</div>
+    <div class="card-sub">อัปโหลดไฟล์ ToR (PDF) — ระบบจะดึงข้อความด้วย Typhoon OCR แล้วตรวจ 3 ด้าน: ความครบถ้วน 10 หัวข้อตาม ว.159, ความสอดคล้องภายในเอกสาร, และความเป็นกลาง/การล็อคสเปค</div>
+
+    <div style="margin-top:14px;">
+      <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px;">📄 อัปโหลดไฟล์ ToR (PDF เท่านั้น — 1 ไฟล์)</label>
+      <input type="file" id="audit-file-picker" accept="application/pdf" style="display:none;">
+      <button type="button" class="btn" onclick="document.getElementById('audit-file-picker').click()">📎 เลือกไฟล์ PDF</button>
+      <div id="audit-file-name" style="font-size:0.82rem;color:var(--muted);margin-top:8px;"></div>
+    </div>
+
+    <div style="margin-top:18px;">
+      <button class="btn btn-primary" onclick="auditTor()" id="audit-btn">🚀 เริ่มตรวจสอบ ToR</button>
+    </div>
+
+    <div id="audit-status" style="margin-top:14px;font-size:0.88rem;"></div>
+    <div id="audit-result" class="md-result" style="margin-top:14px;font-size:0.92rem;"></div>
+  </div>
+</div>
+
+<!-- ══ PAGE: INFO ══ -->
+<div id="page-info" class="page">
+  <div class="card">
+    <div class="card-title">📋 หนังสือเวียน กค (กวจ) 0405.4/ว 159</div>
+    <div class="card-sub">ลงวันที่ 20 มีนาคม 2566 — กำหนดมาตรฐานหัวข้อในร่างขอบเขตของงาน (ToR)</div>
+    <table class="info-table">
+      <thead><tr><th style="width:50px;">ข้อ</th><th>หัวข้อมาตรฐาน</th><th>หมายเหตุ</th></tr></thead>
+      <tbody id="info-table"></tbody>
+    </table>
+  </div>
+</div>
+
+</div><!-- end .main -->
+
+<script>
+// ══════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════
+let ollamaReady = false;
+let currentMode = 'quick'; // 'quick' | 'detail'
+
+function setMode(mode) {
+  currentMode = mode;
+  const quickBtn   = document.getElementById('mode-btn-quick');
+  const detailBtn  = document.getElementById('mode-btn-detail');
+  const detailFields = document.getElementById('detail-fields');
+  const quickExtra = document.getElementById('quick-extra-fields');
+  const labelText  = document.getElementById('ai-desc-label-text');
+  const cardSub    = document.getElementById('card-sub-text');
+  const genBtn     = document.getElementById('btn-generate');
+
+  if (mode === 'quick') {
+    quickBtn.classList.add('active');
+    detailBtn.classList.remove('active');
+    detailFields.style.display = 'none';
+    quickExtra.style.display = 'flex';
+    labelText.textContent = 'อธิบายโครงการแล้วให้ AI สร้าง TOR ทั้ง 10 ข้อให้เลย';
+    cardSub.textContent = '⚡ พิมพ์คำอธิบายโครงการ แล้วกดสร้าง — AI จะเขียน 10 ข้อให้อัตโนมัติ';
+    genBtn.innerHTML = '⚡ สร้าง TOR (AI เขียนทุกข้อ)';
+  } else {
+    detailBtn.classList.add('active');
+    quickBtn.classList.remove('active');
+    detailFields.style.display = 'block';
+    quickExtra.style.display = 'none';
+    labelText.textContent = 'อธิบายโครงการให้ AI ช่วยเขียน (เพิ่มรายละเอียดยิ่งได้ผลดี)';
+    cardSub.textContent = 'กรอกข้อมูลโครงการ แล้วกด "สร้างโครงร่าง TOR" จากนั้นกด ✨ AI ช่วย ในแต่ละข้อได้เลย';
+    genBtn.innerHTML = '⚡ สร้างโครงร่าง TOR';
+  }
+}
+
+// ── Backend URL (FastAPI) ──
+function getBackendURL() {
+  return (localStorage.getItem('backend_url') || window.location.origin).replace(/\/$/, '');
+}
+function setBackendURL(url) {
+  localStorage.setItem('backend_url', url.trim().replace(/\/$/, ''));
+}
+
+const TOR_SECTIONS = [
+  { num:1, title:'ความเป็นมา',                                                      note:'บังคับ' },
+  { num:2, title:'วัตถุประสงค์',                                                    note:'บังคับ' },
+  { num:3, title:'คุณสมบัติของผู้ยื่นข้อเสนอ',                                      note:'บังคับ' },
+  { num:4, title:'รายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะดำเนินการจัดซื้อและดำเนินการจัดจ้าง', note:'บังคับ — ต้องไม่ระบุยี่ห้อ/ล็อคสเปค' },
+  { num:5, title:'กำหนดเวลาส่งมอบพัสดุ',                                            note:'บังคับ' },
+  { num:6, title:'หลักเกณฑ์ในการพิจารณาคัดเลือกข้อเสนอ',                            note:'บังคับ' },
+  { num:7, title:'วงเงินงบประมาณ/วงเงินที่ได้รับจัดสรร',                            note:'บังคับ' },
+  { num:8, title:'งวดงานและการจ่ายเงิน',                                            note:'บังคับ' },
+  { num:9, title:'อัตราค่าปรับ',                                                    note:'บังคับ' },
+  { num:10,title:'การกำหนดระยะเวลารับประกันความชำรุดบกพร่อง (ถ้ามี)',               note:'บังคับ (ระบุ "ไม่มี" ได้หากไม่มีเพิ่มเติม)' },
+];
+
+// System prompt per section
+const SECTION_PROMPTS = [
+  // 1 background
+  (ctx) => `คุณคือผู้เชี่ยวชาญเขียนร่างขอบเขตของงาน (TOR) สำหรับการจัดซื้อจัดจ้างภาครัฐไทย ตามมาตรฐาน ว.159
+เขียนเฉพาะ "ข้อ 1 ความเป็นมา" สำหรับโครงการ: ${ctx.name}
+หน่วยงาน: ${ctx.agency} | ประเภท: ${ctx.type} | วงเงิน: ${ctx.budgetFmt} บาท
+รายละเอียดจากผู้ใช้: ${ctx.desc}
+ตอบเป็นภาษาทางราชการไทย ไม่เกิน 5 ประโยค หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขข้อย่อยรูปแบบ 1.1, 1.2, 1.3 (ขึ้นต้นด้วยหมายเลขข้อใหญ่ตามด้วยจุดและลำดับข้อย่อย) ไม่ต้องมีหัวข้อนำ ตอบเฉพาะเนื้อหาเลย`,
+
+  // 2 objectives
+  (ctx) => `คุณคือผู้เชี่ยวชาญเขียน TOR ภาครัฐไทย ตาม ว.159
+เขียนเฉพาะ "ข้อ 2 วัตถุประสงค์" สำหรับโครงการ: ${ctx.name}
+หน่วยงาน: ${ctx.agency} | รายละเอียด: ${ctx.desc}
+เขียนเป็นรายการ 2-4 ข้อ โดยใช้เลขข้อย่อยรูปแบบ 2.1, 2.2, 2.3 เสมอ (2.1 ... 2.2 ... 2.3 ...) ใช้ตัวเลขอารบิกเท่านั้น ใช้ภาษาทางการ ไม่ต้องมีหัวข้อนำ ตอบเฉพาะเนื้อหา`,
+
+  // 3 qualifications
+  (ctx) => `คุณคือผู้เชี่ยวชาญเขียน TOR ภาครัฐไทย ตาม ว.159
+เขียนเฉพาะ "ข้อ 3 คุณสมบัติของผู้ยื่นข้อเสนอ" สำหรับโครงการ: ${ctx.name} (${ctx.type})
+วงเงิน: ${ctx.budgetFmt} บาท | รายละเอียด: ${ctx.desc}
+เขียนเป็นข้อย่อยไม่เกิน 5 ข้อ โดยใช้เลขข้อย่อยรูปแบบ 3.1, 3.2, 3.3 ... ครอบคลุมเรื่อง: ใบอนุญาต, ผู้ทิ้งงาน, ผลประโยชน์ร่วม
+ใช้ภาษาทางการ ไม่ต้องมีหัวข้อนำ ตอบเฉพาะเนื้อหา`,
+
+  // 4 specifications — KEY SECTION
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย ตาม ว.159
+เขียนเฉพาะ "ข้อ 4 รายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะดำเนินการจัดซื้อและดำเนินการจัดจ้าง" สำหรับ: ${ctx.name}
+รายละเอียดจากผู้ใช้: ${ctx.desc}
+
+กฎสำคัญที่ต้องปฏิบัติ:
+- ห้ามระบุยี่ห้อ รุ่น หรือ Part No. เด็ดขาด
+- เขียนเป็น Functional/Performance Specification (สมรรถนะเชิงหน้าที่)
+- ใช้ตัวเลขสมรรถนะที่เป็นมาตรฐานอุตสาหกรรม ไม่ใช่ตัวเลขที่ชี้ยี่ห้อเดียว
+- ระบุหน่วยนับและจำนวนให้ชัดเจน
+
+เขียนเป็นรายการข้อย่อยโดยใช้เลขรูปแบบ 4.1, 4.2, 4.3 ... ภาษาทางการ ชัดเจน ไม่ต้องมีหัวข้อนำ`,
+
+  // 5 delivery timeline
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 5 กำหนดเวลาส่งมอบพัสดุ" สำหรับ: ${ctx.name}
+ระยะเวลา: ${ctx.days} วัน | รายละเอียด: ${ctx.desc}
+ระบุจุดเริ่มต้นนับระยะเวลา กำหนดเวลาส่งมอบ และเงื่อนไขการส่งมอบ หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขรูปแบบ 5.1, 5.2, 5.3 ภาษาทางการ ไม่เกิน 3 ประโยค`,
+
+  // 6 selection criteria
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 6 หลักเกณฑ์ในการพิจารณาคัดเลือกข้อเสนอ" สำหรับ: ${ctx.name}
+หน่วยงาน: ${ctx.agency} | เกณฑ์: ${ctx.criteria} | รายละเอียด: ${ctx.desc}
+ระบุหลักเกณฑ์และวิธีการพิจารณาคัดเลือกข้อเสนอให้ชัดเจน หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขรูปแบบ 6.1, 6.2, 6.3 ภาษาทางการ สั้นกระชับ`,
+
+  // 7 budget
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 7 วงเงินงบประมาณ/วงเงินที่ได้รับจัดสรร" สำหรับ: ${ctx.name}
+วงเงิน: ${ctx.budgetFmt} บาท (${ctx.budgetText}) | เกณฑ์: ${ctx.criteria}
+เขียนระบุวงเงินงบประมาณ/วงเงินที่ได้รับจัดสรรและที่มาของงบประมาณ หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขรูปแบบ 7.1, 7.2 ภาษาทางการ`,
+
+  // 8 payment installments
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 8 งวดงานและการจ่ายเงิน" สำหรับ: ${ctx.name} (${ctx.type})
+ระยะเวลา: ${ctx.days} วัน | วงเงิน: ${ctx.budgetFmt} บาท | รายละเอียด: ${ctx.desc}
+แบ่งงวดงานให้เหมาะสมกับระยะเวลาดำเนินการ ระบุเงื่อนไขการตรวจรับและการเบิกจ่ายเงินแต่ละงวด เขียนเป็นข้อย่อยโดยใช้เลขรูปแบบ 8.1, 8.2, 8.3 ภาษาทางการ`,
+
+  // 9 penalty rate
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 9 อัตราค่าปรับ" สำหรับ: ${ctx.name} (${ctx.type})
+วงเงิน: ${ctx.budgetFmt} บาท | รายละเอียด: ${ctx.desc}
+ระบุอัตราค่าปรับกรณีผิดสัญญาหรือส่งมอบล่าช้า ตามหลักเกณฑ์ราชการทั่วไป (เช่น ร้อยละต่อวันของวงเงินตามสัญญา) หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขรูปแบบ 9.1, 9.2 ภาษาทางการ`,
+
+  // 10 warranty period
+  (ctx) => `คุณคือผู้เชี่ยวชาญ TOR ภาครัฐไทย
+เขียน "ข้อ 10 การกำหนดระยะเวลารับประกันความชำรุดบกพร่อง (ถ้ามี)" สำหรับ: ${ctx.name} (${ctx.type})
+รายละเอียด: ${ctx.desc}
+ระบุระยะเวลาและเงื่อนไขการรับประกันความชำรุดบกพร่อง ตามมาตรฐานงานประเภทนี้ หากต้องแบ่งเป็นข้อย่อยให้ใช้เลขรูปแบบ 10.1, 10.2 หากเป็นงานที่ไม่จำเป็นต้องมีการรับประกันให้ระบุว่า "ไม่มี" ภาษาทางการ`,
+];
+
+// ══════════════════════════════════════════
+// OLLAMA
+// ══════════════════════════════════════════
+async function checkOllama() {
+  const dot  = document.getElementById('ollama-dot');
+  const txt  = document.getElementById('ollama-text');
+  const warn = document.getElementById('setup-warn');
+  const chip = document.getElementById('ai-chip');
+  const allBtn = document.getElementById('btn-ai-all');
+  dot.className = ''; txt.textContent = 'กำลังตรวจสอบ...';
+  try {
+    const r = await fetch(`${getBackendURL()}/api/health`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await r.json();
+    ollamaReady = data.status === 'ok';
+    dot.className = 'ok';
+    txt.textContent = `Typhoon2 พร้อม (OpenTyphoon)`;
+    warn.classList.remove('show');
+    chip.style.display = 'inline-flex';
+    allBtn.disabled = false;
+    document.querySelectorAll('.btn-ai-section').forEach(b => b.disabled = false);
+    const testEl = document.getElementById('setup-test-result');
+    if (testEl) testEl.innerHTML =
+      `<span style="color:#81c784">✅ Backend เชื่อมต่อสำเร็จ — Typhoon2 (OpenTyphoon) พร้อมใช้งาน</span>`;
+  } catch(e) {
+    ollamaReady = false;
+    dot.className = 'err';
+    txt.textContent = 'Backend ไม่ได้รัน';
+    warn.classList.add('show');
+    const testEl = document.getElementById('setup-test-result');
+    if (testEl) testEl.innerHTML = `<span style="color:#ef9a9a">❌ ไม่พบ Backend — กรุณาตรวจสอบการตั้งค่า</span>`;
+  }
+}
+
+function sanitizeText(text) {
+  // แปลงเลขไทย → อารบิก
+  const thaiDigits = ['๐','๑','๒','๓','๔','๕','๖','๗','๘','๙'];
+  thaiDigits.forEach((d, i) => { text = text.replaceAll(d, String(i)); });
+  // ลบอักขระจีน/ญี่ปุ่น/เกาหลี
+  text = text.replace(/[一-鿿぀-ヿ가-힯]/g, '');
+  return text;
+}
+
+function removeEnglishOnlyLines(text) {
+  // ลบบรรทัดที่เป็นภาษาอังกฤษล้วน (ไม่มีภาษาไทยเลย) และมีตัวอักษรอังกฤษมากกว่า 10 ตัว
+  // เพื่อไม่ให้ลบ spec เช่น "SSD 512 GB" ที่มีแค่ตัวเลขกับอังกฤษสั้นๆ
+  return text.split('\n').filter(line => {
+    const hasThai = /[฀-๿]/.test(line);
+    const engCount = (line.match(/[a-zA-Z]/g) || []).length;
+    // ถ้าไม่มีภาษาไทยเลย และมีอังกฤษมากกว่า 12 ตัว ถือว่าเป็น paragraph อังกฤษล้วน
+    if (!hasThai && engCount > 12) return false;
+    return true;
+  }).join('\n');
+}
+
+async function streamOllama(prompt, onToken, onDone) {
+  const resp = await fetch(`${getBackendURL()}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, stream: true }),
+  });
+
+  if (!resp.ok) {
+    const err = await resp.text();
+    onDone('');
+    throw new Error(`HTTP ${resp.status}: ${err}`);
+  }
+
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let full = '';
+  let buf = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      // stream จบ — เรียก onDone ไม่ว่าจะมี j.done หรือไม่
+      onDone(full);
+      break;
+    }
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop(); // บรรทัดสุดท้ายอาจยังไม่สมบูรณ์
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const j = JSON.parse(line);
+        if (j.error) throw new Error(j.error);
+        if (j.response) {
+          const clean = sanitizeText(j.response);
+          full += clean;
+          onToken(clean, full);
+        }
+      } catch(e) {
+        if (e.message !== 'Unexpected end of JSON input') console.warn('parse:', e.message);
+      }
+    }
+  }
+}
+
+// ══════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════
+function switchTab(t) {
+  const tabs = ['gen','analyze','audit','info'];
+  tabs.forEach((id,i) => {
+    document.querySelectorAll('.tab')[i].classList.toggle('active', id===t);
+    document.getElementById('page-'+id).classList.toggle('active', id===t);
+  });
+}
+
+function adjustBudget(d) {
+  const el = document.getElementById('budget');
+  el.value = Math.max(0, (parseFloat(el.value)||0)+d);
+}
+
+function bahtText(n) {
+  const ones=['','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'];
+  const t=['','สิบ','ยี่สิบ','สามสิบ','สี่สิบ','ห้าสิบ','หกสิบ','เจ็ดสิบ','แปดสิบ','เก้าสิบ'];
+  const map={500:'ห้าร้อย',1000:'หนึ่งพัน',2000:'สองพัน',3000:'สามพัน',4000:'สี่พัน',5000:'ห้าพัน',
+    10000:'หนึ่งหมื่น',20000:'สองหมื่น',50000:'ห้าหมื่น',100000:'หนึ่งแสน',
+    200000:'สองแสน',300000:'สามแสน',400000:'สี่แสน',500000:'ห้าแสน',600000:'หกแสน',
+    700000:'เจ็ดแสน',800000:'แปดแสน',900000:'เก้าแสน',1000000:'หนึ่งล้าน',
+    2000000:'สองล้าน',5000000:'ห้าล้าน',10000000:'สิบล้าน'};
+  if(map[n]) return map[n]+'บาทถ้วน';
+  function c(x){
+    if(!x)return'';
+    if(x<10)return ones[x];
+    if(x<100)return t[Math.floor(x/10)]+(x%10?ones[x%10]:'');
+    return ones[Math.floor(x/100)]+'ร้อย'+c(x%100);
+  }
+  let s='', tmp=n, u=0;
+  while(tmp>0){const d=tmp%10000;if(d){let p='';
+    if(d>=1000)p+=ones[Math.floor(d/1000)]+'พัน';
+    if((d%1000)>=100)p+=ones[Math.floor((d%1000)/100)]+'ร้อย';
+    const r=d%100;if(r>=10)p+=t[Math.floor(r/10)];if(r%10)p+=ones[r%10];
+    s=p+(u?'ล้าน'.repeat(u):'')+s;}tmp=Math.floor(tmp/10000);u++;}
+  return (s||c(n))+'บาทถ้วน';
+}
+
+function fmtBudget(v){ return new Intl.NumberFormat('th-TH').format(v); }
+
+function getContext() {
+  const isQuick = currentMode === 'quick';
+  const name    = isQuick
+    ? document.getElementById('quick-name').value.trim()
+    : document.getElementById('project-name').value.trim();
+  const budget  = isQuick
+    ? parseFloat(document.getElementById('quick-budget').value) || 0
+    : parseFloat(document.getElementById('budget').value) || 0;
+  return {
+    name,
+    type:       isQuick ? 'ซื้อ' : document.getElementById('project-type').value,
+    agency:     isQuick ? 'หน่วยงาน' : (document.getElementById('agency').value.trim() || 'หน่วยงาน'),
+    budget,
+    budgetFmt:  fmtBudget(budget),
+    budgetText: budget ? bahtText(budget) : 'ตามที่ได้รับจัดสรร',
+    days:       isQuick ? 90 : (parseInt(document.getElementById('duration').value) || 90),
+    criteria:   isQuick ? 'ราคา' : document.querySelector('input[name="criteria"]:checked').value,
+    desc:       document.getElementById('ai-project-desc').value.trim() || '(ไม่ได้ระบุรายละเอียดเพิ่มเติม)',
+  };
+}
+
+// ══════════════════════════════════════════
+// GENERATE TEMPLATE
+// ══════════════════════════════════════════
+function generateTOR() {
+  if (currentMode === 'quick') {
+    generateTOR_quick();
+  } else {
+    generateTOR_detail();
+  }
+}
+
+function generateTOR_quick() {
+  const desc = document.getElementById('ai-project-desc').value.trim();
+  const quickName = document.getElementById('quick-name').value.trim();
+  const quickBudget = parseFloat(document.getElementById('quick-budget').value) || 0;
+
+  if (!desc) { alert('กรุณาอธิบายโครงการในช่องด้านบน'); return; }
+  if (!quickName) { alert('กรุณากรอกชื่อโครงการ (ย่อ)'); return; }
+  if (!ollamaReady) {
+    alert('ยังไม่ได้เชื่อมต่อกับ Backend — โหมดด่วนต้องใช้ AI\nกรุณาตรวจสอบการเชื่อมต่อที่มุมบนขวา หรือเปลี่ยนเป็นโหมดละเอียด');
+    return;
+  }
+
+  const ctx = {
+    name:       quickName,
+    type:       'ซื้อ',
+    agency:     'หน่วยงาน',
+    budget:     quickBudget,
+    budgetFmt:  fmtBudget(quickBudget),
+    budgetText: quickBudget ? bahtText(quickBudget) : 'ตามที่ได้รับจัดสรร',
+    days:       90,
+    criteria:   'ราคา',
+    desc:       desc,
+  };
+
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('result').style.display = 'none';
+
+  setTimeout(async () => {
+    buildResult(ctx);
+    // auto-generate all sections with AI after a short delay
+    setTimeout(() => generateAllWithAI(), 300);
+  }, 400);
+}
+
+function generateTOR_detail() {
+  const ctx = getContext();
+  if (!ctx.name) { alert('กรุณากรอกชื่อโครงการ'); return; }
+  if (!ctx.budget) { alert('กรุณากรอกวงเงินงบประมาณ'); return; }
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('result').style.display = 'none';
+  setTimeout(() => buildResult(ctx), 400);
+}
+
+const TEMPLATES = [
+  ctx => `${ctx.agency} มีความจำเป็นต้องดำเนินการ${ctx.type==='ซื้อ'?'จัดซื้อ':'จ้าง'}${ctx.name} เพื่อสนับสนุนภารกิจของหน่วยงานให้เป็นไปอย่างมีประสิทธิภาพ ตามอำนาจหน้าที่ที่ได้รับมอบหมาย\n\n${ctx.desc !== '(ไม่ได้ระบุรายละเอียดเพิ่มเติม)' ? 'บริบทโครงการ: '+ctx.desc : '[กรุณาระบุรายละเอียดเพิ่มเติม]'}`,
+  ctx => `1) เพื่อ${ctx.type==='ซื้อ'?'จัดหา':'ดำเนินการ'}${ctx.name}ให้แก่${ctx.agency}\n2) เพื่อเพิ่มประสิทธิภาพในการปฏิบัติงานของ${ctx.agency}\n3) เพื่อให้การดำเนินงานเป็นไปตามแผนงานที่กำหนด`,
+  ctx => `1) เป็นผู้มีอาชีพ${ctx.type==='ซื้อ'?'ขายพัสดุ':'รับจ้าง'}ที่ประกวดราคาครั้งนี้\n2) ไม่เป็นผู้ที่ถูกระบุชื่อไว้ในบัญชีรายชื่อผู้ทิ้งงานของทางราชการ\n3) ไม่เป็นผู้มีผลประโยชน์ร่วมกันกับผู้เสนอราคารายอื่น ณ วันประกาศ\n4) ไม่เป็นผู้ได้รับเอกสิทธิ์หรือความคุ้มกันซึ่งอาจปฏิเสธไม่ยอมขึ้นศาลไทย`,
+  ctx => `[กำหนดคุณลักษณะเฉพาะของ${ctx.name}ในเชิงสมรรถนะ (Functional Specification)]\n\n⚠️ กด "✨ AI ช่วย" เพื่อให้ Typhoon2 เขียนสเปคที่เหมาะสม หรือกรอกรายละเอียดเอง:\n- [คุณลักษณะที่ 1] ต้องมีสมรรถนะ...\n- [คุณลักษณะที่ 2] สามารถ...\n\nห้ามระบุยี่ห้อ รุ่น หรือ Part No. ต้องเป็น Functional Spec`,
+  ctx => `ผู้${ctx.type==='ซื้อ'?'ขาย':'รับจ้าง'}ต้องส่งมอบพัสดุให้แล้วเสร็จภายใน ${ctx.days} วัน นับถัดจากวันลงนามในสัญญา ณ ${ctx.agency} หรือสถานที่ที่${ctx.agency}กำหนด`,
+  ctx => `1) พิจารณาคัดเลือกข้อเสนอโดยใช้เกณฑ์: ${ctx.criteria}\n2) ผู้เสนอราคาต้องยื่นเอกสารหลักฐานให้ครบถ้วนตามที่กำหนด\n3) ${ctx.agency}จะพิจารณาคัดเลือกผู้ชนะการเสนอราคาตามหลักเกณฑ์ที่ประกาศไว้`,
+  ctx => `วงเงินงบประมาณ/วงเงินที่ได้รับจัดสรรจำนวน ${ctx.budgetFmt} บาท (${ctx.budgetText}) สำหรับการดำเนินการ${ctx.type==='ซื้อ'?'จัดซื้อ':'จัดจ้าง'}${ctx.name}`,
+  ctx => `แบ่งการจ่ายเงินออกเป็น [ระบุจำนวน] งวด ภายในระยะเวลาดำเนินการ ${ctx.days} วัน โดยมีรายละเอียดดังนี้:\n1) งวดที่ 1 จ่ายเงินจำนวน [ระบุ] ของวงเงินตามสัญญา เมื่อคณะกรรมการตรวจรับงานงวดที่ 1 เรียบร้อยแล้ว\n2) งวดสุดท้าย จ่ายเงินส่วนที่เหลือเมื่อส่งมอบและตรวจรับงานทั้งหมดเรียบร้อยแล้ว`,
+  ctx => `กรณีผู้${ctx.type==='ซื้อ'?'ขาย':'รับจ้าง'}ไม่สามารถส่งมอบพัสดุ/งานได้ภายในกำหนดเวลาตามสัญญา จะถูกปรับเป็นรายวันในอัตราร้อยละ [ระบุ] ของราคาพัสดุ/งานที่ยังไม่ได้รับมอบ นับถัดจากวันครบกำหนดตามสัญญาจนถึงวันที่ส่งมอบจริง`,
+  ctx => `ผู้${ctx.type==='ซื้อ'?'ขาย':'รับจ้าง'}ต้องรับประกัน${ctx.type==='ซื้อ'?'ความชำรุดบกพร่องของพัสดุ':'คุณภาพของงาน'}ที่ส่งมอบเป็นระยะเวลาไม่น้อยกว่า [ระบุ] ปี/เดือน นับถัดจากวันที่ตรวจรับ โดยแก้ไขหรือเปลี่ยนทดแทนโดยไม่คิดค่าใช้จ่าย (หากไม่มีการรับประกันให้ระบุว่า "ไม่มี")`,
+];
+
+function buildResult(ctx) {
+  document.getElementById('result-title').textContent = `ผลลัพธ์ TOR: ${ctx.name}`;
+  document.getElementById('result-meta').textContent  = `สร้างเมื่อ ${new Date().toLocaleString('th-TH')} | ว.159`;
+  document.getElementById('budget-chip').textContent  = `💰 ${ctx.budgetFmt} บาท`;
+  document.getElementById('type-chip').textContent    = `📁 ${ctx.type}`;
+
+  const container = document.getElementById('sections-container');
+  container.innerHTML = '';
+
+  TOR_SECTIONS.forEach((sec, i) => {
+    const content   = TEMPLATES[i](ctx);
+    const needsFill = content.includes('[') || content.includes('⚠️');
+    const div = document.createElement('div');
+    div.className = 'tor-section';
+    div.id = `section-${i}`;
+    div.innerHTML = `
+      <div class="tor-section-header" onclick="toggleSection(this)">
+        <div class="tor-section-title">
+          <span class="section-num">${sec.num}</span>
+          ${sec.title}
+        </div>
+        <div class="section-right">
+          <span class="section-status ${needsFill?'status-fill':'status-done'}" id="status-${i}">
+            ${needsFill?'⚠️ ต้องกรอกเพิ่ม':'✅ พร้อมใช้'}
+          </span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="tor-section-body">
+        <div class="section-textarea-wrap">
+          <textarea id="ta-${i}" rows="5">${content}</textarea>
+          <button class="btn-ai btn-ai-section btn-ai-inline" id="btn-ai-${i}"
+            onclick="generateSection(${i})" ${ollamaReady?'':'disabled'}>
+            ✨ AI ช่วย
+          </button>
+        </div>
+        <div class="ai-thinking" id="think-${i}"></div>
+      </div>`;
+    container.appendChild(div);
+
+    // auto-open section 4 (index 3) since it's most important
+    if (i === 3) {
+      const header = div.querySelector('.tor-section-header');
+      const body   = div.querySelector('.tor-section-body');
+      header.classList.add('open');
+      body.classList.add('open');
+    }
+  });
+
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('result').style.display = 'block';
+  document.getElementById('result').scrollIntoView({ behavior:'smooth' });
+}
+
+// ══════════════════════════════════════════
+// AI PER SECTION
+// ══════════════════════════════════════════
+async function generateSection(i) {
+  if (!ollamaReady) { alert('Backend ยังไม่พร้อม กรุณาตรวจสอบในแท็บ ⚙️ ตั้งค่า'); return; }
+  const ctx     = getContext();
+  const btn     = document.getElementById(`btn-ai-${i}`);
+  const ta      = document.getElementById(`ta-${i}`);
+  const think   = document.getElementById(`think-${i}`);
+  const status  = document.getElementById(`status-${i}`);
+
+  btn.disabled = true;
+  btn.classList.add('streaming');
+  btn.textContent = '⏳ กำลังเขียน...';
+  think.textContent = 'OpenTyphoon กำลังประมวลผล...';
+  ta.value = '';
+
+  // open section body
+  const body = ta.closest('.tor-section-body');
+  const header = body.previousElementSibling;
+  body.classList.add('open');
+  header.classList.add('open');
+
+  const prompt = SECTION_PROMPTS[i](ctx);
+
+  try {
+    await streamOllama(
+      prompt,
+      (token, full) => { ta.value = full; ta.scrollTop = ta.scrollHeight; },
+      (full) => {
+        // กรอง paragraph อังกฤษล้วนออกหลัง stream จบ
+        ta.value = removeEnglishOnlyLines(full).trim();
+        think.textContent = '✅ เสร็จแล้ว';
+        setTimeout(() => think.textContent = '', 2000);
+        status.className = 'section-status status-ai';
+        status.textContent = '✨ AI เขียน';
+      }
+    );
+  } catch(e) {
+    ta.value = '[เกิดข้อผิดพลาด: ' + e.message + ']';
+    think.textContent = '❌ ล้มเหลว — ตรวจสอบว่า Ollama กำลังรันอยู่';
+  }
+
+  btn.disabled = false;
+  btn.classList.remove('streaming');
+  btn.innerHTML = '✨ AI ช่วย';
+}
+
+async function generateAllWithAI() {
+  if (!ollamaReady) { alert('Backend ยังไม่พร้อม'); return; }
+  const btn = document.getElementById('btn-ai-all');
+  btn.disabled = true;
+  btn.textContent = '⏳ กำลังเขียนทีละข้อ...';
+  for (let i = 0; i < 10; i++) {
+    await generateSection(i);
+  }
+  btn.disabled = false;
+  btn.innerHTML = '✨ AI เขียนทุกข้อ';
+}
+
+function toggleSection(header) {
+  header.classList.toggle('open');
+  header.nextElementSibling.classList.toggle('open');
+}
+
+// ══════════════════════════════════════════
+// EXPORT
+// ══════════════════════════════════════════
+function getAllContent() {
+  const title = document.getElementById('result-title').textContent;
+  let out = `${title}\n${'='.repeat(50)}\nอ้างอิง: กค (กวจ) 0405.4/ว 159 ลงวันที่ 20 มีนาคม 2566\n\n`;
+  TOR_SECTIONS.forEach((sec,i) => {
+    out += `ข้อ ${sec.num} ${sec.title}\n${'-'.repeat(40)}\n`;
+    out += (document.getElementById(`ta-${i}`)?.value||'') + '\n\n';
+  });
+  out += '\n⚠️ หมายเหตุ: โครงร่างนี้เป็นแนวทางเบื้องต้น เจ้าหน้าที่ผู้รับผิดชอบต้องตรวจสอบและแก้ไขก่อนนำไปใช้งาน';
+  return out;
+}
+function copyAll() {
+  navigator.clipboard.writeText(getAllContent())
+    .then(()=>alert('คัดลอกแล้ว!'))
+    .catch(()=>alert('ไม่สามารถคัดลอกได้'));
+}
+async function exportWord() {
+  const btn = document.getElementById('btn-export-docx');
+  const ctx = getContext();
+
+  // รวบรวม 10 ข้อ
+  const sections = TOR_SECTIONS.map((sec, i) => ({
+    num: sec.num,
+    title: sec.title,
+    content: document.getElementById(`ta-${i}`)?.value || '',
+  }));
+
+  btn.textContent = '⏳ กำลังสร้าง...';
+  btn.disabled = true;
+
+  try {
+    const resp = await fetch(`${getBackendURL()}/api/export/docx`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title:        ctx.name,
+        agency:       ctx.agency,
+        budget:       ctx.budgetFmt,
+        project_type: ctx.type,
+        criteria:     ctx.criteria,
+        created_at:   new Date().toLocaleString('th-TH'),
+        sections,
+      }),
+    });
+
+    if (!resp.ok) {
+      const text = await resp.text();
+      try {
+        const err = JSON.parse(text);
+        alert('เกิดข้อผิดพลาด: ' + (err.detail || resp.status));
+      } catch {
+        alert('เกิดข้อผิดพลาด ' + resp.status + ': ' + text.substring(0, 150));
+      }
+      return;
+    }
+
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `TOR_${ctx.name}_${new Date().toISOString().slice(0,10)}.docx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch(e) {
+    alert('ไม่สามารถสร้างไฟล์ได้: ' + e.message);
+  } finally {
+    btn.textContent = '📄 Word';
+    btn.disabled = false;
+  }
+}
+
+function downloadTXT() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([getAllContent()],{type:'text/plain;charset=utf-8'}));
+  a.download = `TOR_${document.getElementById('project-name').value}_${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+}
+
+// ══════════════════════════════════════════
+// INFO TABLE
+// ══════════════════════════════════════════
+TOR_SECTIONS.forEach(s => {
+  document.getElementById('info-table').innerHTML += `<tr>
+    <td style="font-weight:700;color:var(--accent);">${s.num}</td>
+    <td>${s.title}</td>
+    <td style="font-size:0.8rem;color:var(--muted);">${s.note}</td></tr>`;
+});
+
+// AUTO-CHECK on load
+window.addEventListener('load', () => {
+  const saved = localStorage.getItem('backend_url');
+  document.getElementById('backend-input').value = saved || window.location.origin;
+  setTimeout(checkOllama, 800);
+  // init quick mode (default)
+  setMode('quick');
+});
+// ══════════════════════════════════════════
+// ANALYZE SPEC TAB
+// ══════════════════════════════════════════
+let analyzeFiles = []; // accumulated File objects (added one-by-one, can be from different folders)
+
+function renderAnalyzeFileList() {
+  const list = document.getElementById('analyze-file-list');
+  if (analyzeFiles.length === 0) { list.innerHTML = ''; return; }
+  let html = `📁 อัปโหลดเอกสารเข้ามาทั้งหมด ${analyzeFiles.length} ไฟล์<br>`;
+  analyzeFiles.forEach((f, i) => {
+    html += `• บริษัทที่ ${i+1}: ${f.name} <span style="color:var(--accent2);cursor:pointer;" onclick="removeAnalyzeFile(${i})">✕ ลบ</span><br>`;
+  });
+  list.innerHTML = html;
+}
+
+function removeAnalyzeFile(idx) {
+  analyzeFiles.splice(idx, 1);
+  renderAnalyzeFileList();
+}
+
+const analyzeFilePicker = document.getElementById('analyze-file-picker');
+if (analyzeFilePicker) {
+  analyzeFilePicker.addEventListener('change', () => {
+    const picked = analyzeFilePicker.files;
+    if (picked && picked.length > 0) {
+      analyzeFiles.push(picked[0]);
+      renderAnalyzeFileList();
+    }
+    analyzeFilePicker.value = ''; // reset so same file can be re-picked if needed
+  });
+}
+
+async function analyzeSpec() {
+  const jobDesc = document.getElementById('analyze-job-desc').value.trim();
+  const files = analyzeFiles;
+  const statusEl = document.getElementById('analyze-status');
+  const resultEl = document.getElementById('analyze-result');
+  const btn = document.getElementById('analyze-btn');
+
+  resultEl.innerHTML = '';
+  if (!jobDesc) {
+    statusEl.innerHTML = '⚠️ กรุณากรอกลักษณะงานหรือวัตถุประสงค์ที่ต้องการก่อน';
+    return;
+  }
+  if (!files || files.length < 2) {
+    statusEl.innerHTML = '⚠️ กรุณาอัปโหลดเอกสารอย่างน้อย 2 บริษัท เพื่อให้ระบบหาจุดร่วมของสเปคกลางได้';
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('job_description', jobDesc);
+  for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
+
+  btn.disabled = true;
+  statusEl.innerHTML = `⏳ กำลังสแกนและเซนเซอร์ข้อมูลความลับจากทั้ง ${files.length} บริษัท แล้ววิเคราะห์ด้วย AI... (อาจใช้เวลาสักครู่)`;
+
+  try {
+    const resp = await fetch(getBackendURL() + '/api/analyze-spec', {
+      method: 'POST',
+      body: formData,
+    });
+    const text = await resp.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!resp.ok) {
+      const msg = (data && data.detail) ? data.detail : text;
+      statusEl.innerHTML = `🚨 เกิดข้อผิดพลาด: ${msg}`;
+      return;
+    }
+    statusEl.innerHTML = '✨ AI วิเคราะห์และจัดทำร่างสเปคกลางสำเร็จเรียบร้อย!';
+    const raw = data.result || '';
+    if (window.marked) {
+      resultEl.innerHTML = marked.parse(raw);
+    } else {
+      resultEl.textContent = raw;
+    }
+  } catch (e) {
+    statusEl.innerHTML = `🚨 เชื่อมต่อ Backend ไม่ได้: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════
+// AUDIT TOR TAB
+// ══════════════════════════════════════════
+let auditFile = null;
+
+const auditFilePicker = document.getElementById('audit-file-picker');
+if (auditFilePicker) {
+  auditFilePicker.addEventListener('change', () => {
+    const picked = auditFilePicker.files;
+    const nameEl = document.getElementById('audit-file-name');
+    if (picked && picked.length > 0) {
+      auditFile = picked[0];
+      nameEl.innerHTML = `📄 ไฟล์ที่เลือก: ${auditFile.name}`;
+    } else {
+      auditFile = null;
+      nameEl.innerHTML = '';
+    }
+  });
+}
+
+async function auditTor() {
+  const statusEl = document.getElementById('audit-status');
+  const resultEl = document.getElementById('audit-result');
+  const btn = document.getElementById('audit-btn');
+
+  resultEl.innerHTML = '';
+  if (!auditFile) {
+    statusEl.innerHTML = '⚠️ กรุณาเลือกไฟล์ ToR (PDF) ก่อน';
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('file', auditFile);
+
+  btn.disabled = true;
+  statusEl.innerHTML = '⏳ กำลังดึงข้อความด้วย Typhoon OCR และตรวจสอบ ToR ตามมาตรฐาน ว.159 ... (อาจใช้เวลาสักครู่ขึ้นอยู่กับจำนวนหน้า)';
+
+  try {
+    const resp = await fetch(getBackendURL() + '/api/audit-tor', {
+      method: 'POST',
+      body: formData,
+    });
+    const text = await resp.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!resp.ok) {
+      const msg = (data && data.detail) ? data.detail : text;
+      statusEl.innerHTML = `🚨 เกิดข้อผิดพลาด: ${msg}`;
+      return;
+    }
+    statusEl.innerHTML = `✨ ตรวจสอบสำเร็จ! (ดึงข้อความได้ ${data.extracted_chars || 0} ตัวอักษรจาก ${data.filename || 'ไฟล์'})`;
+    const raw = data.result || '';
+    if (window.marked) {
+      resultEl.innerHTML = marked.parse(raw);
+    } else {
+      resultEl.textContent = raw;
+    }
+  } catch (e) {
+    statusEl.innerHTML = `🚨 เชื่อมต่อ Backend ไม่ได้: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+</script>
+</body>
+</html>
