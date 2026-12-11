@@ -17,7 +17,7 @@ from openai import OpenAI
 API_KEY = os.environ.get("TYPHOON_API_KEY")
 BASE_URL  = "https://api.opentyphoon.ai/v1"
 MODEL     = "typhoon-v2.5-30b-a3b-instruct"
-PORT      = 8000
+PORT = int(os.environ.get("PORT", 8000))
 
 # ── FastAPI ──────────────────────────────────────────────────────
 app = FastAPI(title="TOR AI Backend", version="1.0.0")
